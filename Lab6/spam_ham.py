@@ -7,9 +7,14 @@ from scipy import stats
 from collections import Counter
 from wordcloud import WordCloud
 
+import nltk
 from nltk.corpus import stopwords
 from nltk.tokenize import word_tokenize
 from nltk.stem import SnowballStemmer
+
+nltk.download('punkt')
+nltk.download('stopwords')
+nltk.download('punkt_tab')
 
 #Label = ham o spam
 #text = mensaje
@@ -228,17 +233,17 @@ def transformacionesnltk(df):
 
         #tokenizacion (en cvs esta en ingles)
         tokens = word_tokenize(text, language='english')
-        print(" ... tokenizando ...")
+        
         #minusculas
         tokens = [token.lower() for token in tokens]
-        print(" ... convirtiendo a minusculas ...")
+        
         #signos de puntuacion
         tokens = [token for token in tokens if token.isalpha()]
-        print(" ... eliminando signos de puntuación ...")
+        
         #stopwords
         stopWords = set(stopwords.words('english'))
         tokens = [token for token in tokens if token not in stopWords]
-        print(" ... eliminando stop words ... ")
+        
         #stemming
         stemming = SnowballStemmer('english')
         tokens = [stemming.stem(token) for token in tokens]
@@ -248,17 +253,130 @@ def transformacionesnltk(df):
         if (idx+1) % 1000 == 0:
             print(f" --Procesados {idx + 1}/{len(df)} mensajes...")
         
-        nltk_df = df.copy()
-        nltk_df['texto procesado'] = processed_texts
+    nltk_df = df.copy()
+    nltk_df['texto procesado'] = processed_texts
 
-        print(f"Preprocesamiento de texto finalizado: {len(nltk_df)} mensajes procesados")
-        return nltk_df
+    print(f"Preprocesamiento de texto finalizado: {len(nltk_df)} mensajes procesados")
+    return nltk_df
 
 def transformacion_fragmento(df):
     print("°° Ejemplo de transformaciones °°")
     ejemplo = df[df['Label'] == 'spam']['SMS_TEXT'].iloc[0]
     print(f"Ejemplo texto original:\n{ejemplo}")
+    print(" Transformaciones:")
+    #tokens
+    tokens = word_tokenize(ejemplo, language='english')
+    print(f" -- Tokenizacion: {tokens[:15]}" if len(tokens) > 15 else  f" -- Tokenizacion: {tokens}")
+    #minusculos
+    minusculas = [t.lower() for t in tokens]
+    print(f" -- Minusculas: {tokens[:15]}" if len(minusculas) > 15 else  f" -- Minusculas: {minusculas}")
+    #eliminar puntuciuon y stop words
+    no_puntuacion = [t for t in minusculas if t.isalpha()]
+    stop_words = set(stopwords.words('english'))
+    no_stop_words = [t for t in no_puntuacion if t not in stop_words]
+
+    print(f" -- Sin puntuacion: {no_puntuacion[:15]}" if len(no_puntuacion) > 15 else f" -- Sin puntuacion: {no_puntuacion}")
+    print(f" -- Sin stop words: {no_stop_words[:15]}" if len(no_stop_words) > 15 else f" -- Sin stop words: {no_stop_words}")
+
+    #stemming
+    stemming = SnowballStemmer('english')
+    stemmed = [stemming.stem(t) for t in no_stop_words]
+    print(f" -- Stemming: {stemmed[:15]}" if len(stemmed)>15 else f" --  Stemming: {stemmed}")
+
+    print(f"°° Resumen transformaciones °°")
+    print(f"   Palabras originales: {len(tokens)}")
+    print(f"   Palabras después de limpieza: {len(stemmed)}")
+    print(f"   Reducción: {((len(tokens)-len(stemmed))/len(tokens)*100):.1f}%")
+
+
+def analisis_post_preprocesamiento(nltk_df):
+    #no. mensajes
+    print("\n -- Numero de mensajes: "+str(len(nltk_df)))
+    #proporciones
+    print("\n°° Distribucion y proporcion de mensajes °°")
+    spam_ham_dist_post = nltk_df['Label'].value_counts()
+    spam_ham_prop_post = nltk_df['Label'].value_counts(normalize=True)*100
+
+    dist_prop_table_post = pd.DataFrame({
+        'Label': spam_ham_dist_post.index,
+        'Cantidad': spam_ham_dist_post.values,
+        'Proporcion (%)': spam_ham_prop_post.values.round(2)
+    })
+    print(dist_prop_table_post)
     
+    #densidad de longitud
+    #long. mensajes
+    nltk_df['longitud procesados'] = nltk_df['texto procesado'].str.split().str.len()
+    #separar
+    spam_lengths_post = nltk_df[nltk_df['Label'] == 'spam']['longitud procesados'].dropna()
+    ham_lengths_post = nltk_df[nltk_df['Label'] == 'ham']['longitud procesados'].dropna()
+
+    fig, (ax1, ax2) = plt.subplots(1,2, figsize=(14,5))
+    ax1.hist(spam_lengths_post, bins=30, density=True, alpha=0.7, color='red', edgecolor='darkred')
+    ax1.set_title('SPAM - Longitud (post nltk)', fontsize=12, fontweight='bold')
+    ax1.set_xlabel('No. de palabras')
+    ax1.set_ylabel('Densidad')
+    ax1.axvline(spam_lengths_post.mean(), color='darkred', linestyle='--', label=f'Media: {spam_lengths_post.mean():.1f}')
+    ax1.legend()
+    ax1.grid(True, alpha=0.3)
+    
+    ax2.hist(ham_lengths_post, bins=30, density=True, alpha=0.7, color='green', edgecolor='darkgreen')
+    ax2.set_title('HAM - Longitud (post nltk)', fontsize=12, fontweight='bold')
+    ax2.set_xlabel('No. de palabras')
+    ax2.set_ylabel('Densidad')
+    ax2.axvline(ham_lengths_post.mean(), color='darkgreen', linestyle='--', label=f'Media: {ham_lengths_post.mean():.1f}')
+    ax2.legend()
+    ax2.grid(True, alpha=0.3)
+    
+    plt.tight_layout()
+    plt.show()
+    
+    #20 palabras mas frecuentes
+    results_post = {}
+    for label in ['spam', 'ham']:
+        #filtro
+        messages = nltk_df[nltk_df['Label'] == label]['texto procesado'].dropna()
+        #todas las palabras
+        message_words = []
+
+        for message in messages:
+            if isinstance(message, str):
+                words = message.split()
+                message_words.extend(words)
+
+        counter = Counter(message_words)
+        results_post[label] = counter.most_common(20) #top 20
+        
+    print("\n°° Top 20 palabras frecuentes en spam y ham post nltk °°")
+    print("\n- SPAM:")
+    print(f"{'#':<4} {'Palabra':<20} {'Frecuencia':<12}")
+    for i, (word, freq) in enumerate(results_post['spam'], 1):
+        print(f"{i:<4} {word:<20} {freq:<12}")
+    
+    print("\n- HAM:")
+    print(f"{'#':<4} {'Palabra':<20} {'Frecuencia':<12}")
+    for i, (word, freq) in enumerate(results_post['ham'], 1):
+        print(f"{i:<4} {word:<20} {freq:<12}")
+
+    #world cloud
+    print("\n°° WordCloud con texto procesado °°")
+    spam_text_proc = " ".join(nltk_df[nltk_df['Label'] == 'spam']['texto procesado'].dropna())
+    ham_text_proc = " ".join(nltk_df[nltk_df['Label'] == 'ham']['texto procesado'].dropna())
+    
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+    
+    wc_spam = WordCloud(width=800, height=400, background_color='white', colormap='Reds', max_words=100).generate(spam_text_proc)
+    ax1.imshow(wc_spam, interpolation='bilinear')
+    ax1.set_title('SPAM - Stemming', fontsize=14, fontweight='bold')
+    ax1.axis('off')
+    
+    wc_ham = WordCloud(width=800, height=400, background_color='white', colormap='Greens', max_words=100).generate(ham_text_proc)
+    ax2.imshow(wc_ham, interpolation='bilinear')
+    ax2.set_title('HAM - Stemming', fontsize=14, fontweight='bold')
+    ax2.axis('off')
+    
+    plt.tight_layout()
+    plt.show()
 
 
 def main():
@@ -276,16 +394,16 @@ def main():
     print("PREPROCESAMIENTO DE TEXTO")
     print("-"*50)
     print("°° Transformaciones NLTK °°")
-    transformacionesnltk()
+    transformacionesnltk(df)
+    transformacion_fragmento(df)
+    nltk_df = transformacionesnltk(df)
 
     #REPETIR CARGA Y EXPLORACION DE DATOS
     print("-"*50)
     print("ANALISIS POSTERIOR PREPROCESAMIENTO")
     print("-"*50)
+    analisis_post_preprocesamiento(nltk_df)
 
 
 if __name__ == "__main__":
     main()
-
-    #Visualización de palabras clave usando WordCloud para cada clase.
-    # clase ) spam y ham, graficar frecuencia de palabras mas comunes en cada una
