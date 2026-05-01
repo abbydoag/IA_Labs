@@ -141,10 +141,10 @@ def frequent_words(df, top_n=20):
     print("\n°° Palabras que solo salen en una categoría °°")
     
     if solo_spam:
-        print(f"Solo en SPAM ({len(solo_spam)} palabras):")
+        print(f"Solo en SPAM:")
         print(f"   {', '.join(sorted(solo_spam))}")
     if solo_ham:
-        print(f"\nSolo en HAM ({len(solo_ham)} palabras):")
+        print(f"\nSolo en HAM:")
         print(f"   {', '.join(sorted(solo_ham))}")
     #graficas
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 7))
@@ -306,27 +306,40 @@ def analisis_post_preprocesamiento(nltk_df):
     
     #densidad de longitud
     #long. mensajes
-    nltk_df['longitud procesados'] = nltk_df['texto procesado'].str.split().str.len()
+    nltk_df['lenght'] = nltk_df['texto procesado'].str.split().str.len()
     #separar
-    spam_lengths_post = nltk_df[nltk_df['Label'] == 'spam']['longitud procesados'].dropna()
-    ham_lengths_post = nltk_df[nltk_df['Label'] == 'ham']['longitud procesados'].dropna()
+    spam_lengths_post = nltk_df[nltk_df['Label'] == 'spam']['lenght'].dropna()
+    ham_lengths_post = nltk_df[nltk_df['Label'] == 'ham']['lenght'].dropna()
 
-    fig, (ax1, ax2) = plt.subplots(1,2, figsize=(14,5))
-    ax1.hist(spam_lengths_post, bins=30, density=True, alpha=0.7, color='red', edgecolor='darkred')
-    ax1.set_title('SPAM - Longitud (post nltk)', fontsize=12, fontweight='bold')
-    ax1.set_xlabel('No. de palabras')
-    ax1.set_ylabel('Densidad')
-    ax1.axvline(spam_lengths_post.mean(), color='darkred', linestyle='--', label=f'Media: {spam_lengths_post.mean():.1f}')
-    ax1.legend()
-    ax1.grid(True, alpha=0.3)
+    max_lenght_post = max(nltk_df['lenght'].max(), 200)
+    x_range_post = np.linspace(0, max_lenght_post, 200)
+    #kde
+    if len(spam_lengths_post)>1 and len(ham_lengths_post)>1:
+        spam_density_post = stats.gaussian_kde(spam_lengths_post)(x_range_post)
+        ham_density_post =  stats.gaussian_kde(ham_lengths_post)(x_range_post)
+        #estadisticas
+        print("\n°° Estadísticas de longitud de mensajes °°")
+        print(f"{'Metrica':<20} {'SPAM':<15} {'HAM':<15}")
+        print("~"*50)
+        print(f"{'Media':<20} {spam_lengths_post.mean():<15.1f} {ham_lengths_post.mean():<15.1f}")
+        print(f"{'Mediana':<20} {spam_lengths_post.median():<15.1f} {ham_lengths_post.median():<15.1f}")
+        print(f"{'Desviacion est.':<20} {spam_lengths_post.std():<15.1f} {ham_lengths_post.std():<15.1f}")
+        print(f"{'Minimo':<20} {spam_lengths_post.min():<15} {ham_lengths_post.min():<15}")
+        print(f"{'Máximo':<20} {spam_lengths_post.max():<15} {ham_lengths_post.max():<15}")
+
+    fig, ax = plt.subplots(figsize=(12,6))
+    ax.plot(x_range_post, spam_density_post, linewidth=2, label='SPAM', color='red')
+    ax.plot(x_range_post, ham_density_post, linewidth=2, label='HAM', color='blue')
+    ax.fill_between(x_range_post, spam_density_post, alpha=0.3, color='red')
+    ax.fill_between(x_range_post, ham_density_post, alpha=0.3, color='blue')
+    ax.axvline(spam_lengths.mean(), color='purple', linestyle='--', alpha=0.7, label=f'Media SPAM: {spam_lengths_post.mean():.0f}')
+    ax.axvline(ham_lengths.mean(), color='green', linestyle='--', alpha=0.7, label=f'Media HAM: {ham_lengths_post.mean():.0f}')
     
-    ax2.hist(ham_lengths_post, bins=30, density=True, alpha=0.7, color='green', edgecolor='darkgreen')
-    ax2.set_title('HAM - Longitud (post nltk)', fontsize=12, fontweight='bold')
-    ax2.set_xlabel('No. de palabras')
-    ax2.set_ylabel('Densidad')
-    ax2.axvline(ham_lengths_post.mean(), color='darkgreen', linestyle='--', label=f'Media: {ham_lengths_post.mean():.1f}')
-    ax2.legend()
-    ax2.grid(True, alpha=0.3)
+    ax.set_title('Densidad Longitud de Mensajes SPAM vs HAM (POST NLTK)', fontsize=14, fontweight='bold')
+    ax.set_xlabel('Longitud mensajes (no. palabras)', fontsize=12)
+    ax.set_ylabel('Densidad', fontsize=12)
+    ax.legend(fontsize=11)
+    ax.grid(True, alpha=0.3)
     
     plt.tight_layout()
     plt.show()
@@ -346,7 +359,7 @@ def analisis_post_preprocesamiento(nltk_df):
 
         counter = Counter(message_words)
         results_post[label] = counter.most_common(20) #top 20
-        
+    
     print("\n°° Top 20 palabras frecuentes en spam y ham post nltk °°")
     print("\n- SPAM:")
     print(f"{'#':<4} {'Palabra':<20} {'Frecuencia':<12}")
@@ -358,22 +371,68 @@ def analisis_post_preprocesamiento(nltk_df):
     for i, (word, freq) in enumerate(results_post['ham'], 1):
         print(f"{i:<4} {word:<20} {freq:<12}")
 
+    #diccionarions post
+    spam_dic_post = dict(results_post['spam'])
+    ham_dic_post = dict(results_post['ham'])
+    #sets posts
+    spam_set_post = set(spam_dic_post.keys())
+    ham_set_post = set(ham_dic_post.keys())
+
+    solo_spam_post = spam_set_post - ham_set_post
+    solo_ham_post = ham_set_post - spam_set_post
+    
+    print("\n°° Palabras que solo salen en una categoría °°")
+    
+    if solo_spam_post:
+        print(f"Solo en SPAM:")
+        print(f"   {', '.join(sorted(solo_spam_post))}")
+    if solo_ham_post:
+        print(f"\nSolo en HAM:")
+        print(f"   {', '.join(sorted(solo_ham_post))}")
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 7))
+    #spam
+    words_spam_post = [p[0] for p in results_post['spam'][:20]]
+    frecuencias_spam_post = [p[1] for p in results_post['spam'][:20]]
+    ax1.barh(words_spam_post, frecuencias_spam_post, color='darkred', alpha=0.8)
+    ax1.set_title("TOP 20 PALABRAS EN SPAM POST NLTK", fontsize=14, fontweight='bold')
+    ax1.set_xlabel('Frecuencia', fontsize=11)
+    ax1.invert_yaxis()
+    #ham
+    words_ham = [p[0] for p in results_post['ham'][:20]]
+    frecuencias_ham = [p[1] for p in results_post['ham'][:20]]
+    ax2.barh(words_ham, frecuencias_ham, color='darkgreen', alpha=0.8)
+    ax2.set_title("TOP 20 PALABRAS EN HAM POST NLTK", fontsize=14, fontweight='bold')
+    ax2.set_xlabel("Frecuencia", fontsize=11)
+    ax2.invert_yaxis()
+    
+    plt.tight_layout()
+    plt.show()
+
     #world cloud
     print("\n°° WordCloud con texto procesado °°")
+
+    
     spam_text_proc = " ".join(nltk_df[nltk_df['Label'] == 'spam']['texto procesado'].dropna())
     ham_text_proc = " ".join(nltk_df[nltk_df['Label'] == 'ham']['texto procesado'].dropna())
     
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
     
-    wc_spam = WordCloud(width=800, height=400, background_color='white', colormap='Reds', max_words=100).generate(spam_text_proc)
+    print("\n-- WordCloud SPAM  Post NLTK--")
+    wc_spam = WordCloud(width=800, height=400, background_color='white', colormap='hot', max_words=100).generate(spam_text_proc)
     ax1.imshow(wc_spam, interpolation='bilinear')
     ax1.set_title('SPAM - Stemming', fontsize=14, fontweight='bold')
     ax1.axis('off')
-    
-    wc_ham = WordCloud(width=800, height=400, background_color='white', colormap='Greens', max_words=100).generate(ham_text_proc)
+    print(f"- Palabras procesadas: {len(spam_text_proc.split())}")
+    print(f"- Palabras únicas: {len(set(spam_text_proc.split()))}")
+
+    print("\n-- WordCloud HAM  Post NLTK--")
+    wc_ham = WordCloud(width=800, height=400, background_color='white', colormap='winter', max_words=100).generate(ham_text_proc)
     ax2.imshow(wc_ham, interpolation='bilinear')
     ax2.set_title('HAM - Stemming', fontsize=14, fontweight='bold')
     ax2.axis('off')
+    print(f"- Palabras procesadas: {len(ham_text_proc.split())}")
+    print(f"- Palabras únicas: {len(set(ham_text_proc.split()))}")
     
     plt.tight_layout()
     plt.show()
